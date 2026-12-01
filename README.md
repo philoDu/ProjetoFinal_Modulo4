@@ -2,32 +2,21 @@
 
 Aplicação web de gerenciamento de tarefas inspirada no Jira, desenvolvida como projeto final do **Módulo 4 — Introdução ao Vue.js e Desenvolvimento de Componentes** do curso técnico do Senac.
 
-O projeto é uma refatoração completa, em Vue.js, da interface entregue no Módulo 3 (HTML5 e CSS3), agora com navegação entre páginas, estado compartilhado, persistência local e fluxo de autenticação funcional.
-
-🔗 **Acesse online:** https://philodu.github.io/ProjetoFinal_Modulo4/
+O projeto é uma refatoração completa, em Vue.js, da interface entregue no Módulo 3 (HTML5 e CSS3), com navegação entre páginas, estado compartilhado e fluxo de autenticação. Desde o Módulo 5, os dados vêm da **[TaskFlow API](https://github.com/philoDu/ProjetoFinal_Modulo5)** (Node.js, Express e MongoDB), com login por token JWT.
 
 ---
 
 ## Funcionalidades
 
-- **Autenticação simulada:** cadastro de conta, login e logout, com proteção das páginas internas.
-- **Quadro Kanban:** tarefas organizadas em quatro colunas (A fazer, Em andamento, Em revisão, Concluída), com busca por título e filtro "Só minhas tarefas".
-- **Detalhes da tarefa:** descrição, responsáveis, prioridade, datas, tarefas vinculadas e troca rápida de status.
+- **Autenticação:** cadastro de conta, login e logout pela API (token JWT), com proteção das páginas internas e retorno automático ao login quando a sessão expira.
+- **Quadro Kanban:** tarefas organizadas em quatro colunas (A fazer, Em andamento, Em revisão, Concluída), com busca por título ou código (`TF-n`) e filtro "Só minhas tarefas".
+- **Detalhes da tarefa:** código, tipo (tarefa, bug ou chamado), descrição, solução dos chamados, responsáveis, prioridade, pontos, datas, criador, tarefas vinculadas e troca rápida de status.
 - **Criação e edição de tarefas:** formulário compartilhado, com validação de campos e de datas.
 - **Exclusão de tarefas:** com confirmação e remoção automática dos vínculos em outras tarefas.
 - **Indicação de atraso:** tarefas não concluídas com data de entrega vencida aparecem destacadas.
-- **Persistência:** usuários e tarefas ficam salvos no `localStorage` do navegador e sobrevivem ao recarregamento da página.
+- **Dados compartilhados:** usuários e tarefas ficam no MongoDB, pela API; todos os usuários veem o mesmo quadro. As mensagens de erro da API (por exemplo, um chamado concluído sem solução) aparecem nos formulários.
 
-## Contas de teste
-
-| Nome | E-mail | Senha |
-|---|---|---|
-| Alexandre | alexandre@exemplo.com | 123456 |
-| Ana Souza | ana@exemplo.com | 123456 |
-| Bruno Lima | bruno@exemplo.com | 123456 |
-| Carla Dias | carla@exemplo.com | 123456 |
-
-Também é possível criar uma conta nova pela tela de cadastro.
+As contas são criadas pela própria tela de cadastro.
 
 ## Telas e rotas
 
@@ -47,11 +36,12 @@ Também é possível criar uma conta nova pela tela de cadastro.
 - **[Vue Router](https://router.vuejs.org/)** — navegação entre páginas e guarda de rotas
 - **[Pinia](https://pinia.vuejs.org/)** — gerenciamento de estado (sucessor oficial do Vuex)
 - **[Tailwind CSS 4](https://tailwindcss.com/)** — estilização *mobile-first* com classes utilitárias
+- **[Axios](https://axios-http.com/)** — chamadas à API, com o token no cabeçalho `Authorization`
 - **ESLint** e **Prettier** — padronização e qualidade do código
 
 ## Como executar localmente
 
-Pré-requisito: [Node.js](https://nodejs.org/) na versão LTS (recomenda-se instalar com o [nvm](https://github.com/nvm-sh/nvm)).
+Pré-requisitos: [Node.js](https://nodejs.org/) na versão LTS e a **[TaskFlow API](https://github.com/philoDu/ProjetoFinal_Modulo5) rodando** (por padrão, em `http://localhost:3000`; veja o README da API).
 
 ```sh
 # Clonar o repositório
@@ -66,6 +56,8 @@ npm run dev
 ```
 
 A aplicação ficará disponível no endereço exibido no terminal (por padrão, `http://localhost:5173`).
+
+O endereço da API vem da variável `VITE_API_URL`: `.env.development` para o `npm run dev` e `.env.production` para o build publicado. A API precisa autorizar o endereço do front na variável `CORS_ORIGENS` dela.
 
 Para gerar a versão de produção:
 
@@ -88,13 +80,15 @@ src/
 │   └── TarefaForm.vue       # Formulário compartilhado entre criar e editar
 ├── router/
 │   └── index.js             # Rotas e guarda de autenticação
+├── services/
+│   └── api.js               # Cliente Axios: URL da API, token e mensagens de erro
 ├── stores/
-│   ├── auth.js              # Usuários, login, cadastro e logout
-│   └── tarefas.js           # Tarefas: criar, buscar, atualizar e excluir
+│   ├── auth.js              # Sessão (token e usuário), login, cadastro, logout e lista de usuários
+│   └── tarefas.js           # Tarefas pela API: carregar, criar, atualizar e excluir
 ├── utils/
 │   ├── datas.js             # Formatação de datas e verificação de atraso
-│   ├── opcoes.js            # Rótulos e cores de status e prioridade
-│   └── storage.js           # Leitura segura do localStorage
+│   ├── opcoes.js            # Rótulos e cores de tipo, status e prioridade
+│   └── storage.js           # Leitura segura do localStorage (sessão)
 ├── views/                   # Uma view por página
 ├── App.vue                  # Moldura da aplicação (cabeçalho + RouterView)
 └── main.js                  # Ponto de entrada: cria o app e registra Router e Pinia
@@ -103,9 +97,10 @@ src/
 ## Decisões de arquitetura
 
 - **Estado centralizado:** os dados de usuários e tarefas ficam em dois stores. As views nunca alteram os dados diretamente: toda mudança passa pelas actions do store.
-- **Persistência automática:** cada store observa os próprios dados com `watch` e os grava no `localStorage` a cada alteração.
+- **API centralizada:** só os stores chamam a API, pelo cliente de `services/api.js`. Ele põe o token em toda requisição, transforma as respostas de erro em mensagens em português e, num `401`, encerra a sessão.
+- **Sessão no navegador:** só o token e os dados do usuário logado ficam no `localStorage`, para a sessão sobreviver ao recarregamento; um token vencido é descartado ao abrir o app.
 - **Guarda de rota:** um `router.beforeEach` redireciona visitantes não autenticados para o login, guardando a página de destino para retornar a ela depois de entrar.
-- **Componentes reutilizáveis:** o mesmo formulário atende às telas de criação e edição. Ele comunica o resultado por eventos (`emit`), e cada view decide o que fazer com os dados.
+- **Componentes reutilizáveis:** o mesmo formulário atende às telas de criação e edição. Cada view passa ao formulário a função que envia os dados à API (`aoSalvar`); se a API recusar, o formulário mostra a mensagem.
 - **Formulário com cópia local:** a edição trabalha sobre uma cópia da tarefa. O store só é alterado quando o usuário confirma, o que permite cancelar sem efeitos colaterais.
 
 ## Responsividade e acessibilidade
@@ -117,11 +112,8 @@ src/
 
 ## Limitações conhecidas
 
-Por se tratar de um projeto acadêmico sem *backend*:
-
-- A autenticação é **simulada**: usuários e senhas ficam no `localStorage`, legíveis por quem tiver acesso ao navegador. Em produção, as senhas seriam armazenadas no servidor, protegidas por *hash*.
-- Os dados existem apenas no navegador em que foram criados.
-- O envio de **anexos** não foi implementado, pois exigiria armazenamento em servidor.
+- O envio de **anexos** ainda não foi implementado (previsto na próxima etapa da API).
+- Não há troca de senha nem recuperação de senha por e-mail.
 
 ## Autor
 

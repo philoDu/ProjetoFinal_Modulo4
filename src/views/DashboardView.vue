@@ -1,21 +1,35 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useTarefasStore } from '@/stores/tarefas'
 import { STATUS } from '@/utils/opcoes'
 import TarefaCard from '@/components/TarefaCard.vue'
+import AvisoMensagem from '@/components/AvisoMensagem.vue'
 
 const auth = useAuthStore()
 const tarefasStore = useTarefasStore()
 
 const busca = ref('')
 const soMinhas = ref(false)
+const erro = ref('')
+
+// Sempre busca a lista atual ao abrir o quadro (todos veem todas as tarefas)
+onMounted(async () => {
+  try {
+    await tarefasStore.carregar()
+  } catch (e) {
+    erro.value = e.message
+  }
+})
 
 const tarefasFiltradas = computed(() => {
   const termo = busca.value.trim().toLowerCase()
   return tarefasStore.tarefas.filter((t) => {
-    const casaBusca = !termo || t.titulo.toLowerCase().includes(termo)
-    const casaResponsavel = !soMinhas.value || t.responsaveis.includes(auth.usuarioLogado.id)
+    const casaBusca =
+      !termo || t.titulo.toLowerCase().includes(termo) || t.codigo.toLowerCase().includes(termo)
+    // "Minhas" = tarefas em que o usuário logado é um dos responsáveis
+    const casaResponsavel =
+      !soMinhas.value || t.responsaveis.some((u) => u.id === auth.usuarioLogado.id)
     return casaBusca && casaResponsavel
   })
 })
@@ -39,7 +53,7 @@ const colunas = computed(() =>
 
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
         <label for="busca" class="sr-only">Buscar tarefas</label>
-        <input id="busca" v-model="busca" type="search" placeholder="Buscar por título..." class="campo sm:w-64" />
+        <input id="busca" v-model="busca" type="search" placeholder="Buscar por título ou código..." class="campo sm:w-64" />
 
         <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
           <input v-model="soMinhas" type="checkbox" class="size-4 rounded accent-blue-600" />
@@ -48,8 +62,12 @@ const colunas = computed(() =>
       </div>
     </div>
 
+    <AvisoMensagem v-if="erro" class="mb-4">{{ erro }}</AvisoMensagem>
+    <p v-else-if="!tarefasStore.carregada" class="py-16 text-center text-slate-500">Carregando tarefas...</p>
+
     <!-- No celular: colunas roláveis na horizontal. Em telas grandes: grade de 4 colunas -->
     <div
+      v-if="tarefasStore.carregada"
       class="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0"
     >
       <section

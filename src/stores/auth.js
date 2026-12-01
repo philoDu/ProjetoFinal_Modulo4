@@ -1,51 +1,68 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { carregar } from '@/utils/storage'
+import { api, lerToken, salvarToken } from '@/services/api'
 
-// Usuários de exemplo, para testar o login e escolher responsáveis nas tarefas
-const usuariosIniciais = [
-  { id: 'u1', nome: 'Ana Souza', email: 'ana@exemplo.com', senha: '123456' },
-  { id: 'u2', nome: 'Bruno Lima', email: 'bruno@exemplo.com', senha: '123456' },
-  { id: 'u3', nome: 'Carla Dias', email: 'carla@exemplo.com', senha: '123456' },
-  { id: 'u4', nome: 'Alexandre', email: 'alexandre@exemplo.com', senha: '123456' },
-]
+// O token JWT tem 3 partes separadas por ponto; a do meio (payload) traz
+// "exp", o vencimento em segundos. Só lemos: quem confere a assinatura é a API.
+function tokenVencido(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return payload.exp * 1000 < Date.now()
+  } catch {
+    return true
+  }
+}
 
 export const useAuthStore = defineStore('auth', () => {
-    // --- state ---
-    const usuarios = ref(carregar('usuarios', usuariosIniciais))
-    const usuarioLogado = ref(carregar('usuarioLogado', null))
+  // --- state ---
+  const tokenInicial = lerToken()
+  const sessaoValida = tokenInicial && !tokenVencido(tokenInicial)
+  const token = ref(sessaoValida ? tokenInicial : null)
+  const usuarioLogado = ref(sessaoValida ? carregar('usuarioLogado', null) : null)
+  const usuarios = ref([]) // lista da API, para escolher responsáveis
 
-    // --- getters ---
-    const estaLogado = computed(() => usuarioLogado.value !== null)
+  // --- getters ---
+  const estaLogado = computed(() => token.value !== null && usuarioLogado.value !== null)
 
-    // --- actions ---
-    function cadastrar({ nome, email, senha}) {
-        const emailNormalizado = email.trim().toLowerCase()
-        if (usuarios.value.some((u) => u.email === emailNormalizado)) {
-            throw new Error('Já existe uma conta com este e-mail.');
-        }
-        const novo = { id: crypto.randomUUID(), nome: nome.trim(), email: emailNormalizado, senha }
-        usuarios.value.push(novo)
-        usuarioLogado.value = { id: novo.id, nome: novo.nome, email: novo.email }
-    }
+  // --- actions ---
+  // A API devolve { token, usuario } no cadastro e no login
+  function iniciarSessao(resposta) {
+    token.value = resposta.token
+    usuarioLogado.value = resposta.usuario
+  }
 
-    function login(email, senha) {
-        const usuario = usuarios.value.find(
-            (u) => u.email === email.trim().toLowerCase() && u.senha === senha,
-        )
-        if (!usuario) {
-            throw new Error('E-mail ou senha incorretos.')
-        }
-        usuarioLogado.value = { id: usuario.id, nome: usuario.nome, email: usuario.email }
-    }
+  async function cadastrar({ nome, email, senha }) {
+    const { data } = await api.post('/auth/registro', { nome, email, senha })
+    iniciarSessao(data)
+  }
 
-    function logout() {
-        usuarioLogado.value = null
-    }
+  async function login(email, senha) {
+    const { data } = await api.post('/auth/login', { email, senha })
+    iniciarSessao(data)
+  }
 
-    // --- persistência: toda mudança é salva no localStorage ---
-    watch(usuarios, (valor) => localStorage.setItem('usuarios', JSON.stringify(valor)), { deep: true })
-    watch(usuarioLogado, (valor) => localStorage.setItem('usuarioLogado', JSON.stringify(valor)))
+  function logout() {
+    token.value = null
+    usuarioLogado.value = null
+    usuarios.value = []
+  }
 
-    return { usuarios, usuarioLogado, estaLogado, cadastrar, login, logout }
+  async function carregarUsuarios() {
+    const { data } = await api.get('/usuarios')
+    usuarios.value = data
+  }
+
+  // --- persistência: a sessão sobrevive ao recarregar a página ---
+  watch(token, (valor) => salvarToken(valor), { immediate: true })
+  watch(
+    usuarioLogado,
+    (valor) => {
+      if (valor) localStorage.setItem('usuarioLogado', JSON.stringify(valor))
+      else localStorage.removeItem('usuarioLogado')
+    },
+    { immediate: true },
+  )
+
+  return { usuarios, usuarioLogado, estaLogado, cadastrar, login, logout, carregarUsuarios }
 })

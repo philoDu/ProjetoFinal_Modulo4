@@ -1,34 +1,48 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 import { useTarefasStore } from '@/stores/tarefas'
-import { STATUS, buscarOpcao } from '@/utils/opcoes'
+import { STATUS, TIPOS, buscarOpcao } from '@/utils/opcoes'
 import { formatarData, estaAtrasada } from '@/utils/datas'
 import BadgePrioridade from '@/components/BadgePrioridade.vue'
 import AvatarUsuario from '@/components/AvatarUsuario.vue'
+import AvisoMensagem from '@/components/AvisoMensagem.vue'
+import DialogoConfirmacao from '@/components/DialogoConfirmacao.vue'
 
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
 const tarefasStore = useTarefasStore()
+
+const erro = ref('')
+const confirmandoExclusao = ref(false)
+const excluindo = ref(false)
+
+// Ao abrir o endereço direto (ou dar F5), a lista ainda não veio da API
+onMounted(async () => {
+  if (tarefasStore.carregada) return
+  try {
+    await tarefasStore.carregar()
+  } catch (e) {
+    erro.value = e.message
+  }
+})
 
 // computed: ao navegar de uma tarefa vinculada para outra, a view é reaproveitada
 const tarefa = computed(() => tarefasStore.buscarTarefaPorId(route.params.id))
 
-const responsaveis = computed(() =>
-  tarefa.value.responsaveis.map((id) => auth.usuarios.find((u) => u.id === id)).filter(Boolean),
-)
+// A API já manda criadoPor e responsaveis como { id, nome, email }
+const responsaveis = computed(() => tarefa.value.responsaveis)
 
 const vinculadas = computed(() =>
   tarefa.value.vinculadas.map((id) => tarefasStore.buscarTarefaPorId(id)).filter(Boolean),
 )
 
+const tipo = computed(() => buscarOpcao(TIPOS, tarefa.value.tipo))
 const atrasada = computed(() => estaAtrasada(tarefa.value))
 
-const criadoEm = computed(() =>
-  new Date(tarefa.value.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
-)
+function formatarDataHora(valor) {
+  return new Date(valor).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+}
 
 function rotuloStatus(valor) {
   return buscarOpcao(STATUS, valor)?.rotulo ?? valor
@@ -38,22 +52,32 @@ function corStatus(valor) {
   return buscarOpcao(STATUS, valor)?.cor ?? 'bg-slate-400'
 }
 
-function mudarStatus(evento) {
-  tarefasStore.atualizarTarefa(tarefa.value.id, { status: evento.target.value })
-}
-
-function excluir() {
-  if (confirm(`Excluir a tarefa "${tarefa.value.titulo}"? Esta ação não pode ser desfeita.`)) {
-    tarefasStore.removerTarefa(tarefa.value.id)
+// A tela de detalhes é só de leitura: qualquer alteração passa pela tela de Editar.
+// Excluir abre o diálogo do app (sem o confirm do navegador).
+async function excluir() {
+  erro.value = ''
+  excluindo.value = true
+  try {
+    await tarefasStore.removerTarefa(tarefa.value.id)
+    confirmandoExclusao.value = false
     router.push({ name: 'dashboard' })
+  } catch (e) {
+    confirmandoExclusao.value = false
+    erro.value = e.message
+  } finally {
+    excluindo.value = false
   }
 }
 </script>
 
 <template>
   <div class="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-8">
+    <AvisoMensagem v-if="erro" class="mb-4">{{ erro }}</AvisoMensagem>
+
+    <p v-if="!tarefasStore.carregada && !erro" class="py-16 text-center text-slate-500">Carregando...</p>
+
     <!-- Tarefa inexistente -->
-    <div v-if="!tarefa" class="py-16 text-center">
+    <div v-else-if="tarefasStore.carregada && !tarefa" class="py-16 text-center">
       <h1 class="text-2xl font-bold">Tarefa não encontrada</h1>
       <p class="mt-2 text-slate-600">Ela pode ter sido excluída ou o endereço está incorreto.</p>
       <RouterLink :to="{ name: 'dashboard' }" class="mt-6 inline-block font-semibold text-blue-600 hover:underline">
@@ -61,12 +85,12 @@ function excluir() {
       </RouterLink>
     </div>
 
-    <template v-else>
+    <template v-else-if="tarefa">
       <!-- Trilha de navegação -->
       <nav aria-label="Trilha de navegação" class="mb-4 text-sm text-slate-500">
         <RouterLink :to="{ name: 'dashboard' }" class="hover:text-blue-600 hover:underline">Quadro</RouterLink>
         <span aria-hidden="true" class="mx-2">/</span>
-        <span aria-current="page">{{ tarefa.id }}</span>
+        <span aria-current="page">{{ tarefa.codigo }}</span>
       </nav>
 
       <!-- Título e ações -->
@@ -82,7 +106,7 @@ function excluir() {
           <button
             type="button"
             class="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm transition-colors hover:bg-red-50"
-            @click="excluir"
+            @click="confirmandoExclusao = true"
           >
             Excluir
           </button>
@@ -102,6 +126,20 @@ function excluir() {
             <p v-else class="italic text-slate-400">Sem descrição.</p>
           </section>
 
+          <section
+            v-if="tarefa.tipo === 'chamado' || tarefa.solucao"
+            aria-labelledby="titulo-solucao"
+            class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <h2 id="titulo-solucao" class="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Solução
+            </h2>
+            <p v-if="tarefa.solucao" class="whitespace-pre-line leading-relaxed text-slate-700">
+              {{ tarefa.solucao }}
+            </p>
+            <p v-else class="italic text-slate-400">Ainda sem solução registrada.</p>
+          </section>
+
           <section aria-labelledby="titulo-vinculadas" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 id="titulo-vinculadas" class="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Tarefas vinculadas
@@ -112,7 +150,10 @@ function excluir() {
                   :to="{ name: 'tarefa', params: { id: v.id } }"
                   class="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-slate-50"
                 >
-                  <span class="font-medium text-slate-800">{{ v.titulo }}</span>
+                  <span class="font-medium text-slate-800">
+                    <span class="mr-1 text-xs font-normal text-slate-500">{{ v.codigo }}</span>
+                    {{ v.titulo }}
+                  </span>
                   <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-slate-600">
                     <span class="size-2 rounded-full" :class="corStatus(v.status)" aria-hidden="true"></span>
                     {{ rotuloStatus(v.status) }}
@@ -131,19 +172,27 @@ function excluir() {
           </h2>
           <dl class="space-y-5 text-sm">
             <div>
-              <dt class="rotulo">
-                <label for="status">Status</label>
-              </dt>
-              <dd>
-                <select id="status" :value="tarefa.status" class="campo" @change="mudarStatus">
-                  <option v-for="s in STATUS" :key="s.valor" :value="s.valor">{{ s.rotulo }}</option>
-                </select>
+              <dt class="rotulo">Status</dt>
+              <dd class="inline-flex items-center gap-2 text-slate-800">
+                <span class="size-2.5 rounded-full" :class="corStatus(tarefa.status)" aria-hidden="true"></span>
+                {{ rotuloStatus(tarefa.status) }}
               </dd>
             </div>
 
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <dt class="rotulo">Tipo</dt>
+                <dd class="text-slate-800">{{ tipo ? `${tipo.icone} ${tipo.rotulo}` : tarefa.tipo }}</dd>
+              </div>
+              <div>
+                <dt class="rotulo">Prioridade</dt>
+                <dd><BadgePrioridade :prioridade="tarefa.prioridade" /></dd>
+              </div>
+            </div>
+
             <div>
-              <dt class="rotulo">Prioridade</dt>
-              <dd><BadgePrioridade :prioridade="tarefa.prioridade" /></dd>
+              <dt class="rotulo">Pontos</dt>
+              <dd class="text-slate-800">{{ tarefa.pontos ?? '—' }}</dd>
             </div>
 
             <div>
@@ -173,12 +222,29 @@ function excluir() {
               </div>
             </div>
 
-            <div class="border-t border-slate-100 pt-4 text-xs text-slate-500">
-              Criada em {{ criadoEm }}
+            <div class="space-y-1 border-t border-slate-100 pt-4 text-xs text-slate-500">
+              <p>
+                Criada por {{ tarefa.criadoPor?.nome ?? 'usuário removido' }} em
+                {{ formatarDataHora(tarefa.criadoEm) }}
+              </p>
+              <p v-if="tarefa.concluidaEm">Concluída em {{ formatarDataHora(tarefa.concluidaEm) }}</p>
             </div>
           </dl>
         </aside>
       </div>
+
+      <DialogoConfirmacao
+        :aberto="confirmandoExclusao"
+        titulo="Excluir tarefa?"
+        texto-confirmar="Excluir"
+        perigo
+        :processando="excluindo"
+        @confirmar="excluir"
+        @cancelar="confirmandoExclusao = false"
+      >
+        A tarefa <strong>{{ tarefa.codigo }} — {{ tarefa.titulo }}</strong> será excluída e removida dos
+        vínculos das outras tarefas. Esta ação não pode ser desfeita.
+      </DialogoConfirmacao>
     </template>
   </div>
 </template>

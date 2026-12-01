@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import AuthLayout from "@/components/AuthLayout.vue";
+import AvisoMensagem from "@/components/AvisoMensagem.vue";
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -11,11 +12,23 @@ const route = useRoute();
 const email = ref("");
 const senha = ref("");
 const erro = ref("");
+const erros = ref({});
+const enviando = ref(false);
 
-function entrar() {
+function validar() {
+  const novos = {};
+  if (!email.value.trim()) novos.email = "Informe o e-mail.";
+  if (!senha.value) novos.senha = "Informe a senha.";
+  erros.value = novos;
+  return Object.keys(novos).length === 0;
+}
+
+async function entrar() {
   erro.value = "";
+  if (!validar()) return;
+  enviando.value = true;
   try {
-    auth.login(email.value, senha.value);
+    await auth.login(email.value, senha.value);
     // Volta para a página que a pessoa tentou acessar, se for um caminho interno
     const destino = route.query.redirect;
     const caminhoInterno =
@@ -23,6 +36,8 @@ function entrar() {
     router.push(caminhoInterno ? destino : { name: "dashboard" });
   } catch (e) {
     erro.value = e.message;
+  } finally {
+    enviando.value = false;
   }
 }
 </script>
@@ -32,14 +47,9 @@ function entrar() {
     titulo="Entrar"
     subtitulo="Acesse sua conta para gerenciar suas tarefas."
   >
-    <form class="space-y-5" @submit.prevent="entrar">
-      <p
-        v-if="erro"
-        role="alert"
-        class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-      >
-        {{ erro }}
-      </p>
+    <!-- novalidate: as mensagens são do app, não os balões do navegador -->
+    <form novalidate class="space-y-5" @submit.prevent="entrar">
+      <AvisoMensagem v-if="erro">{{ erro }}</AvisoMensagem>
 
       <div>
         <label for="email" class="rotulo">E-mail</label>
@@ -48,10 +58,14 @@ function entrar() {
           v-model="email"
           type="email"
           autocomplete="email"
-          required
           class="campo"
           placeholder="voce@exemplo.com"
+          :aria-invalid="erros.email ? 'true' : 'false'"
+          :aria-describedby="erros.email ? 'erro-email' : undefined"
         />
+        <p v-if="erros.email" id="erro-email" class="erro-campo">
+          {{ erros.email }}
+        </p>
       </div>
 
       <div>
@@ -61,12 +75,18 @@ function entrar() {
           v-model="senha"
           type="password"
           autocomplete="current-password"
-          required
           class="campo"
+          :aria-invalid="erros.senha ? 'true' : 'false'"
+          :aria-describedby="erros.senha ? 'erro-senha' : undefined"
         />
+        <p v-if="erros.senha" id="erro-senha" class="erro-campo">
+          {{ erros.senha }}
+        </p>
       </div>
 
-      <button type="submit" class="botao-primario">Entrar</button>
+      <button type="submit" class="botao-primario" :disabled="enviando">
+        {{ enviando ? "Entrando..." : "Entrar" }}
+      </button>
     </form>
 
     <p class="mt-6 text-center text-sm text-slate-600">
@@ -77,10 +97,6 @@ function entrar() {
       >
         Cadastre-se
       </RouterLink>
-    </p>
-
-    <p class="mt-6 rounded-lg bg-slate-100 p-3 text-xs text-slate-600">
-      <strong>Conta de teste:</strong> alexandre@exemplo.com · senha 123456
     </p>
   </AuthLayout>
 </template>

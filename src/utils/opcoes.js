@@ -12,6 +12,13 @@ export const PRIORIDADES = [
   { valor: 'critica', rotulo: 'Crítica', classes: 'bg-red-100 text-red-800' },
 ]
 
+// Mesmos valores da API (TIPOS em src/constants/tarefa.js do backend)
+export const TIPOS = [
+  { valor: 'tarefa', rotulo: 'Tarefa', icone: '📋' },
+  { valor: 'bug', rotulo: 'Bug', icone: '🐞' },
+  { valor: 'chamado', rotulo: 'Chamado', icone: '🎧' },
+]
+
 export function buscarOpcao(lista, valor) {
   return lista.find((opcao) => opcao.valor === valor)
 }

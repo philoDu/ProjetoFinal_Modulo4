@@ -2,8 +2,10 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
+import { useTarefasStore } from "@/stores/tarefas";
 
 const auth = useAuthStore();
+const tarefasStore = useTarefasStore();
 const router = useRouter();
 
 // "Ana Souza" -> "AS"
@@ -19,6 +21,7 @@ const iniciais = computed(() => {
 
 function sair() {
   auth.logout();
+  tarefasStore.limpar();
   router.push({ name: "login" });
 }
 </script>

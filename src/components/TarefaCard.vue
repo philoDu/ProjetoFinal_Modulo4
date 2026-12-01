@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { useAuthStore } from '@/stores/auth'
 import { formatarData, estaAtrasada } from '@/utils/datas'
+import { TIPOS, buscarOpcao } from '@/utils/opcoes'
 import BadgePrioridade from './BadgePrioridade.vue'
 import AvatarUsuario from './AvatarUsuario.vue'
 
@@ -9,15 +9,9 @@ const props = defineProps({
   tarefa: { type: Object, required: true },
 })
 
-const auth = useAuthStore()
-
-// Converte os ids dos responsáveis em objetos de usuário
-const responsaveis = computed(() =>
-  props.tarefa.responsaveis
-    .map((id) => auth.usuarios.find((u) => u.id === id))
-    .filter(Boolean),
-)
-
+// A API já manda os responsáveis como { id, nome, email }
+const responsaveis = computed(() => props.tarefa.responsaveis)
+const tipo = computed(() => buscarOpcao(TIPOS, props.tarefa.tipo))
 const atrasada = computed(() => estaAtrasada(props.tarefa))
 </script>
 
@@ -25,6 +19,11 @@ const atrasada = computed(() => estaAtrasada(props.tarefa))
   <article
     class="relative rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
   >
+    <p class="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+      <span v-if="tipo" :title="tipo.rotulo" aria-hidden="true">{{ tipo.icone }}</span>
+      <span v-if="tipo" class="sr-only">{{ tipo.rotulo }}</span>
+      {{ tarefa.codigo }}
+    </p>
     <div class="mb-3 flex items-start justify-between gap-2">
       <h3 class="font-medium leading-snug text-slate-900">
         <!-- O "after:" estica a área clicável do link pelo card inteiro -->
@@ -51,6 +50,11 @@ const atrasada = computed(() => estaAtrasada(props.tarefa))
       </span>
 
       <div class="flex items-center gap-3">
+        <span v-if="tarefa.pontos != null" class="inline-flex items-center gap-1" title="Pontos">
+          <span aria-hidden="true">⭐</span>
+          {{ tarefa.pontos }}
+          <span class="sr-only">pontos</span>
+        </span>
         <span v-if="tarefa.vinculadas.length" class="inline-flex items-center gap-1">
           <span aria-hidden="true">🔗</span>
           {{ tarefa.vinculadas.length }}
