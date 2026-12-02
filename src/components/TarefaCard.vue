@@ -55,6 +55,11 @@ const atrasada = computed(() => estaAtrasada(props.tarefa))
           {{ tarefa.pontos }}
           <span class="sr-only">pontos</span>
         </span>
+        <span v-if="tarefa.anexos?.length" class="inline-flex items-center gap-1">
+          <span aria-hidden="true">📎</span>
+          {{ tarefa.anexos.length }}
+          <span class="sr-only">anexos</span>
+        </span>
         <span v-if="tarefa.vinculadas.length" class="inline-flex items-center gap-1">
           <span aria-hidden="true">🔗</span>
           {{ tarefa.vinculadas.length }}

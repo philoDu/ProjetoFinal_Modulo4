@@ -8,12 +8,26 @@ import BadgePrioridade from '@/components/BadgePrioridade.vue'
 import AvatarUsuario from '@/components/AvatarUsuario.vue'
 import AvisoMensagem from '@/components/AvisoMensagem.vue'
 import DialogoConfirmacao from '@/components/DialogoConfirmacao.vue'
+import { formatarTamanho, iconeAnexo } from '@/utils/anexos'
 
 const route = useRoute()
 const router = useRouter()
 const tarefasStore = useTarefasStore()
 
 const erro = ref('')
+const baixando = ref(null) // id do anexo sendo baixado
+
+async function baixar(anexo) {
+  erro.value = ''
+  baixando.value = anexo.id
+  try {
+    await tarefasStore.baixarAnexo(tarefa.value.id, anexo)
+  } catch (e) {
+    erro.value = e.message
+  } finally {
+    baixando.value = null
+  }
+}
 const confirmandoExclusao = ref(false)
 const excluindo = ref(false)
 
@@ -162,6 +176,37 @@ async function excluir() {
               </li>
             </ul>
             <p v-else class="italic text-slate-400">Nenhuma tarefa vinculada.</p>
+          </section>
+
+          <section aria-labelledby="titulo-anexos" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 id="titulo-anexos" class="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Anexos
+            </h2>
+            <ul v-if="tarefa.anexos.length" class="divide-y divide-slate-100">
+              <li v-for="anexo in tarefa.anexos" :key="anexo.id" class="flex items-center justify-between gap-3 py-2.5">
+                <span class="min-w-0 text-sm">
+                  <span class="block truncate font-medium text-slate-800">
+                    <span aria-hidden="true">{{ iconeAnexo(anexo.tipo) }}</span>
+                    {{ anexo.nomeOriginal }}
+                  </span>
+                  <span class="text-xs text-slate-500">
+                    {{ formatarTamanho(anexo.tamanho) }} · enviado em {{ formatarDataHora(anexo.enviadoEm) }}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  class="botao-secundario shrink-0 px-3 py-1.5 text-sm"
+                  :disabled="baixando === anexo.id"
+                  @click="baixar(anexo)"
+                >
+                  {{ baixando === anexo.id ? 'Baixando...' : 'Baixar' }}
+                  <span class="sr-only">{{ anexo.nomeOriginal }}</span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="italic text-slate-400">
+              Nenhum anexo. Para anexar arquivos, use <strong class="font-semibold not-italic">Editar</strong>.
+            </p>
           </section>
         </div>
 

@@ -1,7 +1,8 @@
 import axios from 'axios'
 
 // Cliente HTTP da API do TaskFlow (backend do Módulo 5).
-// VITE_API_URL vem do .env.development (local) ou do .env.production (publicado).
+// VITE_API_URL vem do .env.development (local) ou, no Render, da variável de
+// ambiente do Static Site (o Vite a embute no código durante o build).
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:3000',
 })
@@ -36,7 +37,7 @@ export function definirAoNaoAutorizado(funcao) {
 // A API responde { erro } e, nos erros de validação, também { campos }.
 api.interceptors.response.use(
   (resposta) => resposta,
-  (erro) => {
+  async (erro) => {
     const resposta = erro.response
     if (!resposta) {
       return Promise.reject(new Error('Não foi possível conectar à API. Tente novamente.'))
@@ -45,7 +46,16 @@ api.interceptors.response.use(
     if (resposta.status === 401 && !erro.config.url.startsWith('/auth/')) {
       aoNaoAutorizado()
     }
-    const { erro: mensagem, campos } = resposta.data ?? {}
+    // Nos downloads (responseType: 'blob'), o JSON de erro chega como Blob
+    let dados = resposta.data
+    if (dados instanceof Blob) {
+      try {
+        dados = JSON.parse(await dados.text())
+      } catch {
+        dados = null
+      }
+    }
+    const { erro: mensagem, campos } = dados ?? {}
     const detalhes = campos ? ` ${Object.values(campos).join(' ')}` : ''
     return Promise.reject(new Error((mensagem ?? 'Erro inesperado.') + detalhes))
   },

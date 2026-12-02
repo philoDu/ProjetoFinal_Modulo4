@@ -4,12 +4,21 @@ import { useAuthStore } from '@/stores/auth'
 import { useTarefasStore } from '@/stores/tarefas'
 import { STATUS, PRIORIDADES, TIPOS } from '@/utils/opcoes'
 import { hojeMaisDias } from '@/utils/datas'
+import {
+  ANEXO_ACEITOS,
+  ANEXO_TAMANHO_MAX,
+  ANEXO_TIPOS,
+  ANEXOS_POR_TAREFA,
+  formatarTamanho,
+  iconeAnexo,
+} from '@/utils/anexos'
 import AvisoMensagem from './AvisoMensagem.vue'
 
 const props = defineProps({
   tarefa: { type: Object, default: null }, // null = criação; objeto = edição
   textoBotao: { type: String, default: 'Salvar' },
-  // Função assíncrona da view que envia os dados à API
+  // Função assíncrona da view que envia os dados à API.
+  // Recebe (dados, { novos, remover }): arquivos a enviar e ids de anexos a remover.
   aoSalvar: { type: Function, required: true },
 })
 const emit = defineEmits(['cancelar'])
@@ -51,6 +60,47 @@ const vaiAtribuirUsuario = computed(() => concluindo.value && form.responsaveis.
 const tarefasDisponiveis = computed(() =>
   tarefasStore.tarefas.filter((t) => t.id !== props.tarefa?.id),
 )
+
+// --- Anexos: nada é enviado ou removido antes de salvar ---
+const anexosAtuais = computed(() => props.tarefa?.anexos ?? [])
+const anexosNovos = ref([]) // objetos File escolhidos na janela de arquivos
+const anexosRemover = ref([]) // ids dos anexos atuais marcados para remoção
+const erroAnexos = ref('')
+
+const totalAnexos = computed(
+  () => anexosAtuais.value.length - anexosRemover.value.length + anexosNovos.value.length,
+)
+
+// RN19: confere tipo, tamanho e quantidade antes de aceitar cada arquivo
+function escolherArquivos(evento) {
+  erroAnexos.value = ''
+  const recusados = []
+  for (const arquivo of evento.target.files) {
+    if (!ANEXO_TIPOS.includes(arquivo.type)) {
+      recusados.push(`${arquivo.name}: tipo não permitido`)
+    } else if (arquivo.size > ANEXO_TAMANHO_MAX) {
+      recusados.push(`${arquivo.name}: maior que 5 MB`)
+    } else if (totalAnexos.value >= ANEXOS_POR_TAREFA) {
+      recusados.push(`${arquivo.name}: a tarefa já tem ${ANEXOS_POR_TAREFA} anexos`)
+    } else {
+      anexosNovos.value.push(arquivo)
+    }
+  }
+  if (recusados.length) erroAnexos.value = `Não adicionados — ${recusados.join('; ')}.`
+  evento.target.value = '' // permite escolher o mesmo arquivo de novo
+}
+
+function tirarNovo(indice) {
+  anexosNovos.value.splice(indice, 1)
+  erroAnexos.value = ''
+}
+
+function alternarRemocao(id) {
+  const posicao = anexosRemover.value.indexOf(id)
+  if (posicao === -1) anexosRemover.value.push(id)
+  else if (totalAnexos.value < ANEXOS_POR_TAREFA) anexosRemover.value.splice(posicao, 1)
+  else erroAnexos.value = `A tarefa aceita no máximo ${ANEXOS_POR_TAREFA} anexos.`
+}
 
 // Lista de usuários para escolher responsáveis
 onMounted(async () => {
@@ -121,7 +171,7 @@ async function enviar() {
       solucao: form.solucao.trim(),
       responsaveis: [...form.responsaveis],
       vinculadas: [...form.vinculadas],
-    })
+    }, { novos: [...anexosNovos.value], remover: [...anexosRemover.value] })
   } catch (e) {
     erroGeral.value = e.message // mensagem da API
   } finally {
@@ -258,6 +308,55 @@ function atributosErro(campo, dica = '') {
         </label>
       </div>
       <p v-else class="text-sm italic text-slate-400">Não há outras tarefas para vincular.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend class="rotulo">Anexos <span class="font-normal text-slate-500">({{ totalAnexos }} de {{ ANEXOS_POR_TAREFA }})</span></legend>
+
+      <ul v-if="anexosAtuais.length || anexosNovos.length" class="mb-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
+        <li v-for="anexo in anexosAtuais" :key="anexo.id" class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+          <span class="min-w-0 truncate" :class="{ 'text-slate-400 line-through': anexosRemover.includes(anexo.id) }">
+            <span aria-hidden="true">{{ iconeAnexo(anexo.tipo) }}</span>
+            {{ anexo.nomeOriginal }}
+            <span class="text-xs text-slate-500">· {{ formatarTamanho(anexo.tamanho) }}</span>
+          </span>
+          <button
+            type="button"
+            class="shrink-0 rounded-md px-2 py-1 text-xs font-semibold transition-colors"
+            :class="anexosRemover.includes(anexo.id) ? 'text-blue-700 hover:bg-blue-50' : 'text-red-700 hover:bg-red-50'"
+            @click="alternarRemocao(anexo.id)"
+          >
+            {{ anexosRemover.includes(anexo.id) ? 'Manter' : 'Remover' }}
+            <span class="sr-only">{{ anexo.nomeOriginal }}</span>
+          </button>
+        </li>
+        <li v-for="(arquivo, indice) in anexosNovos" :key="`novo-${indice}-${arquivo.name}`" class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+          <span class="min-w-0 truncate">
+            <span aria-hidden="true">{{ iconeAnexo(arquivo.type) }}</span>
+            {{ arquivo.name }}
+            <span class="text-xs text-slate-500">· {{ formatarTamanho(arquivo.size) }}</span>
+            <span class="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">novo</span>
+          </span>
+          <button type="button" class="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50" @click="tirarNovo(indice)">
+            Tirar <span class="sr-only">{{ arquivo.name }}</span>
+          </button>
+        </li>
+      </ul>
+
+      <AvisoMensagem v-if="anexosRemover.length" tipo="atencao" class="mb-3">
+        {{ anexosRemover.length }} anexo(s) marcado(s) para remoção ao salvar.
+      </AvisoMensagem>
+      <AvisoMensagem v-if="erroAnexos" class="mb-3">{{ erroAnexos }}</AvisoMensagem>
+
+      <label
+        v-if="totalAnexos < ANEXOS_POR_TAREFA"
+        class="flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-600 transition-colors hover:border-blue-400 hover:bg-blue-50 focus-within:border-blue-600"
+      >
+        <span class="font-semibold text-blue-700">Escolher arquivos</span>
+        <span class="text-xs text-slate-500">Imagens (PNG, JPEG, GIF, WEBP), PDF ou texto · até 5 MB cada</span>
+        <input type="file" multiple :accept="ANEXO_ACEITOS" class="sr-only" @change="escolherArquivos" />
+      </label>
+      <p class="mt-1.5 text-xs text-slate-500">Os arquivos são enviados e removidos ao salvar a tarefa.</p>
     </fieldset>
 
     <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:justify-end">

@@ -12,9 +12,20 @@ onMounted(() => {
   if (!tarefasStore.carregada) tarefasStore.carregar().catch(() => {})
 })
 
-// Se a API recusar, o erro sobe para o formulário, que mostra a mensagem
-async function criar(dados) {
+// Se a API recusar a tarefa, o erro sobe para o formulário, que mostra a mensagem
+async function criar(dados, anexos) {
   const nova = await tarefasStore.adicionarTarefa(dados)
+  try {
+    if (anexos.novos.length) await tarefasStore.enviarAnexos(nova.id, anexos.novos)
+  } catch (e) {
+    // A tarefa já existe: vai para a edição dela (reenviar aqui a duplicaria)
+    router.push({
+      name: 'editar-tarefa',
+      params: { id: nova.id },
+      state: { aviso: `A tarefa foi criada, mas os anexos não foram enviados: ${e.message}` },
+    })
+    return
+  }
   router.push({ name: 'tarefa', params: { id: nova.id } })
 }
 </script>

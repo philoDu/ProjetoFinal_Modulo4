@@ -11,6 +11,8 @@ const tarefasStore = useTarefasStore()
 
 const tarefa = computed(() => tarefasStore.buscarTarefaPorId(route.params.id))
 const erroCarga = ref('')
+// Aviso vindo da tela de criação (ex.: anexos que não foram enviados)
+const aviso = ref(history.state?.aviso ?? '')
 
 // Ao abrir o endereço direto (ou dar F5), a lista ainda não veio da API
 onMounted(async () => {
@@ -26,8 +28,17 @@ function voltarParaDetalhes() {
   router.push({ name: 'tarefa', params: { id: tarefa.value.id } })
 }
 
-async function salvar(dados) {
-  await tarefasStore.atualizarTarefa(tarefa.value.id, dados)
+// Salva os dados e depois aplica os anexos: primeiro as remoções (liberam
+// espaço no limite de 10, RN19), depois os envios
+async function salvar(dados, anexos) {
+  const id = tarefa.value.id
+  await tarefasStore.atualizarTarefa(id, dados)
+  // Numa nova tentativa, ignora os que já foram removidos na anterior
+  const presentes = new Set(tarefa.value.anexos.map((a) => a.id))
+  for (const anexoId of anexos.remover.filter((a) => presentes.has(a))) {
+    await tarefasStore.removerAnexo(id, anexoId)
+  }
+  if (anexos.novos.length) await tarefasStore.enviarAnexos(id, anexos.novos)
   voltarParaDetalhes()
 }
 </script>
@@ -46,6 +57,7 @@ async function salvar(dados) {
 
     <template v-else>
       <h1 class="mb-6 text-2xl font-bold tracking-tight">Editar tarefa {{ tarefa.codigo }}</h1>
+      <AvisoMensagem v-if="aviso" tipo="atencao" class="mb-6">{{ aviso }}</AvisoMensagem>
       <TarefaForm
         :key="tarefa.id"
         :tarefa="tarefa"

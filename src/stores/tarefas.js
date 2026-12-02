@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/services/api'
+import { ANEXOS_POR_ENVIO } from '@/utils/anexos'
 
 // As tarefas vêm da API; o store guarda a última lista recebida.
 // Na resposta, criadoPor e responsaveis já vêm como { id, nome, email }.
@@ -59,6 +60,40 @@ export const useTarefasStore = defineStore('tarefas', () => {
       }))
   }
 
+  // --- anexos (RN19 e RN20) ---
+  // Envia arquivos (objetos File do <input type="file">) em lotes de até 5,
+  // o máximo que a API aceita por requisição. FormData monta o corpo
+  // multipart/form-data, o formato de formulário com arquivos.
+  async function enviarAnexos(id, arquivos) {
+    for (let i = 0; i < arquivos.length; i += ANEXOS_POR_ENVIO) {
+      const corpo = new FormData()
+      for (const arquivo of arquivos.slice(i, i + ANEXOS_POR_ENVIO)) {
+        corpo.append('arquivos', arquivo)
+      }
+      const { data } = await api.post(`/tarefas/${id}/anexos`, corpo)
+      substituirNaLista(data)
+    }
+  }
+
+  async function removerAnexo(id, anexoId) {
+    const { data } = await api.delete(`/tarefas/${id}/anexos/${anexoId}`)
+    substituirNaLista(data)
+  }
+
+  // O download precisa do token, então não dá para usar um link comum:
+  // baixa o conteúdo (Blob), cria um endereço temporário e "clica" nele
+  async function baixarAnexo(id, anexo) {
+    const { data } = await api.get(`/tarefas/${id}/anexos/${anexo.id}`, { responseType: 'blob' })
+    const url = URL.createObjectURL(data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = anexo.nomeOriginal
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   function limpar() {
     tarefas.value = []
     carregada.value = false
@@ -73,6 +108,9 @@ export const useTarefasStore = defineStore('tarefas', () => {
     adicionarTarefa,
     atualizarTarefa,
     removerTarefa,
+    enviarAnexos,
+    removerAnexo,
+    baixarAnexo,
     limpar,
   }
 })
