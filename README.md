@@ -4,6 +4,8 @@ Aplicação web de gerenciamento de tarefas inspirada no Jira, desenvolvida como
 
 O projeto é uma refatoração completa, em Vue.js, da interface entregue no Módulo 3 (HTML5 e CSS3), com navegação entre páginas, estado compartilhado e fluxo de autenticação. Desde o Módulo 5, os dados vêm da **[TaskFlow API](https://github.com/philoDu/ProjetoFinal_Modulo5)** (Node.js, Express e MongoDB), com login por token JWT.
 
+- 🌐 **Aplicação publicada:** [taskflow-unf0.onrender.com](https://taskflow-unf0.onrender.com) (entre com `ana@email.com` e a senha `123456`, ou crie a sua conta). No plano gratuito do Render, a API "dorme" depois de 15 minutos sem uso, e o primeiro acesso depois disso pode levar cerca de um minuto.
+
 ---
 
 ## Funcionalidades
@@ -57,7 +59,15 @@ npm run dev
 
 A aplicação ficará disponível no endereço exibido no terminal (por padrão, `http://localhost:5173`).
 
-O endereço da API vem da variável `VITE_API_URL`: `.env.development` para o `npm run dev` e `.env.production` para o build publicado. A API precisa autorizar o endereço do front na variável `CORS_ORIGENS` dela.
+O endereço da API vem da variável `VITE_API_URL`: no `npm run dev`, do arquivo `.env.development`; na publicação, da variável de ambiente cadastrada no Render, que o Vite embute no código durante o build. A API precisa autorizar o endereço do front na variável `CORS_ORIGENS` dela.
+
+### Publicação (Render)
+
+O front é um *Static Site* no [Render](https://render.com/), publicado a cada push na `main`:
+
+- **Build Command:** `npm ci && npm run build`; **Publish Directory:** `dist`.
+- **Variável de ambiente:** `VITE_API_URL=https://taskflow-api-rahn.onrender.com`.
+- **Rewrite:** `/*` → `/index.html`. As rotas (`/tarefas/123`, `/login`...) são tratadas pelo Vue Router no navegador; sem essa regra, abrir ou recarregar uma delas daria 404 no servidor.
 
 Para gerar a versão de produção:
 
@@ -112,7 +122,6 @@ src/
 
 ## Limitações conhecidas
 
-- O envio de **anexos** ainda não foi implementado (previsto na próxima etapa da API).
 - Não há troca de senha nem recuperação de senha por e-mail.
 
 ## Autor
